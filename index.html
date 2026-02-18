@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SteadyPlate – Food Photo Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Google Fonts: Poppins -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- TensorFlow.js + Teachable Machine Image library -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.3/dist/teachablemachine-image.min.js"></script>
+  <style>
+  * { box-sizing: border-box; }
+  
+  body {
+    font-family: 'Poppins', sans-serif;
+    margin: 0;
+    padding: 2rem 1rem;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #6FF3D6 0%, #FF9074 50%, #6FF3D6 100%);
+    background-attachment: fixed;
+    color: #1a1a1a;
+  }
+  
+  .container { max-width: 500px; margin: 0 auto;
+  text-align: center; }
+  
+  /* Header */
+  .header { text-align: center; margin-bottom: 2rem; }
+  .logo { 
+    width: 80px; height: 80px; margin: 0 auto 1rem; 
+    filter: drop-shadow(0 8px 25px rgba(255,255,255,0.5));
+  }
+  .app-title {
+    font-size: 2.2rem; font-weight: 700;
+    background: linear-gradient(135deg, #6FF3D6, #FF9074);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin: 0 0 0.5rem 0;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 1.0rem; color: rgba(0, 0, 0, 0.95);
+    margin: 0 0 2rem 0; line-height: 1.4;
+  }
+  
+  /* Glass Card */
+  .glass-card {
+    background: rgba(255,255,255,0.25);
+    backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 24px; padding: 2.5rem; box-shadow: 0 25px 50px rgba(0,0,0,0.15);
+  }
+  
+  /* Upload */
+  .upload-area {
+    border: 3px dashed rgba(255,255,255,0.5); border-radius: 20px;
+    padding: 2rem; text-align: center; background: rgba(255,255,255,0.1);
+    margin-bottom: 1.5rem; transition: all 0.3s ease; cursor: pointer;
+  }
+  .upload-area:hover { border-color: rgba(255,255,255,0.8); background: rgba(255,255,255,0.2); }
+  
+  /* Buttons */
+  button {
+    padding: 0.8rem 1.8rem; border: none; border-radius: 50px;
+    background: linear-gradient(135deg, #6FF3D6, #FF9074); color: white;
+    font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 1rem;
+    cursor: pointer; transition: all 0.3s ease; margin: 0.5rem;
+  }
+  button:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 15px 35px rgba(111,243,214,0.4); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+  
+  #webcam-btn {
+    background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.4);
+  }
+  #webcam-btn:hover:not(:disabled) { background: rgba(255,255,255,0.3); }
+  
+  /* Preview */
+  #preview, canvas { 
+    width: 100%; max-width: 350px; height: 260px; object-fit: cover;
+    border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); margin: 1rem auto;
+    display: block;
+  }
+  
+  /* Pill */
+  .pill {
+    display: inline-block; padding: 0.6rem 1.2rem; background: rgba(255,255,255,0.3);
+    backdrop-filter: blur(10px); border-radius: 50px; font-weight: 600;
+    color: white; margin: 1rem auto; font-size: 1rem;
+  }
+  
+  /* Recipe */
+  #recipe-card {
+    background: rgba(255,255,255,0.15); border-radius: 20px; padding: 2rem;
+    margin-top: 1.5rem; backdrop-filter: blur(15px);
+  }
+  #recipe-card h2 { color: white; font-size: 1.6rem; margin: 0 0 1rem 0; font-weight: 600; }
+  #recipe-card p { color: rgba(255,255,255,0.95); font-size: 1rem; margin: 0.8rem 0; }
+  #recipe-card ul { padding-left: 1.5rem; color: rgba(255,255,255,0.9); }
+  .macros { font-size: 1.1rem; font-weight: 600; color: white; }
+  
+  /* Status & Hint */
+  #status { font-size: 1rem; color: rgba(255,255,255,0.95); margin-top: 1rem; }
+  .hint { 
+    font-size: 0.9rem; color: rgba(255,255,255,0.8); 
+    text-align: center; margin-top: 2rem; padding: 1.5rem;
+    background: rgba(255,255,255,0.1); border-radius: 16px;
+  }
+  
+  /* Responsive */
+  @media (max-width: 480px) {
+    body { padding: 1.5rem 1rem; }
+    .glass-card { padding: 2rem 1.5rem; }
+    .app-title { font-size: 1.8rem; }
+  }
+</style>
+
+</head>
+<body>
+<div class="container">
+    <!-- LOGO HEADER -->
+    <div class="header">
+  <svg width="60" height="74" viewBox="0 0 143 176" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M8.34327 166.55C8.19516 166.55 8.04705 166.544 7.89893 166.533C6.31527 166.464 4.86264 166.049 3.54102 165.285C2.03712 164.419 1.01742 163.263 0.481941 161.816L2.60108 161.047C2.96567 162.027 3.70623 162.819 4.82276 163.422C5.80258 163.946 6.86215 164.237 8.00147 164.294C9.74464 164.362 11.203 163.924 12.3765 162.978C13.4246 162.135 13.9772 161.144 14.0342 160.004C14.1253 157.862 12.1657 156.228 8.15528 155.1C5.2614 154.291 3.19353 153.163 1.95167 151.716C1.00603 150.611 0.561694 149.369 0.61866 147.99C0.721199 145.655 1.71241 143.911 3.59229 142.761C5.08481 141.849 6.89063 141.445 9.00977 141.547C11.5619 141.661 13.6012 142.539 15.1279 144.179L13.4702 145.717C12.3651 144.521 10.8441 143.877 8.90723 143.786C7.24382 143.718 5.86524 144.014 4.77149 144.675C3.5752 145.415 2.94288 146.555 2.87452 148.093C2.78337 150.189 4.74301 151.801 8.75343 152.929C11.6473 153.738 13.7152 154.872 14.957 156.33C15.9027 157.447 16.347 158.7 16.29 160.09C16.1989 161.924 15.3672 163.474 13.7949 164.738C12.291 165.946 10.4738 166.55 8.34327 166.55ZM24.7773 141.77H39.9018V144.025H33.476V166.311H31.2201V144.025H24.7773V141.77ZM49.6536 141.77H62.1805V144.025H51.9095V152.878H60.0272V155.134H51.9095V164.055H62.1805V166.311H49.6536V141.77ZM85.9802 141.77H88.988V166.311H86.7492V160.175H77.008L73.1286 166.311H70.4626L85.9802 141.77ZM86.7492 144.777L78.4265 157.919H86.7492V144.777ZM101.936 164.072H105.73C108.498 164.072 110.862 163.092 112.822 161.132C114.782 159.173 115.761 156.809 115.761 154.04C115.761 151.271 114.782 148.907 112.822 146.948C110.862 144.988 108.498 144.008 105.73 144.008H101.936V164.072ZM99.6969 166.311V141.77H105.73C109.113 141.77 112.007 142.972 114.411 145.375C116.804 147.768 118 150.656 118 154.04C118 157.424 116.804 160.312 114.411 162.705C112.007 165.109 109.113 166.311 105.73 166.311H99.6969ZM138.245 141.77H140.843L133.306 154.57V166.311H131.05V154.57L123.514 141.77H126.128L132.178 152.058L138.245 141.77Z" fill="black"/>
+<circle cx="70.4998" cy="55.3885" r="50.8653" stroke="black" stroke-width="9.04643"/>
+<path d="M5.16504 55.3885L138.207 55.3886" stroke="black" stroke-width="9.04643" stroke-linecap="round"/>
+<path d="M76.9967 45.7837L74.6637 52.3747C74.3777 53.2439 73.827 54.0018 73.0886 54.5422C72.3503 55.0826 71.4613 55.3785 70.5464 55.3883C69.6315 55.3981 68.7364 55.1215 67.9866 54.597C67.2368 54.0726 66.6698 53.3268 66.3652 52.464L64.055 45.927C63.6633 44.8903 63.5275 43.7745 63.6591 42.6741C63.7907 41.5738 64.1857 40.5215 64.8108 39.6064C65.4358 38.6913 66.2723 37.9405 67.2494 37.4177C68.2265 36.8949 69.3153 36.6155 70.4234 36.6032C71.5315 36.591 72.6262 36.8462 73.6146 37.3472C74.6031 37.8483 75.456 38.5804 76.1012 39.4814C76.7463 40.3824 77.1646 41.4258 77.3205 42.5229C77.4764 43.6201 77.3653 44.7386 76.9967 45.7837ZM70.4988 40.3552C69.8795 40.3552 69.274 40.5389 68.759 40.883C68.2441 41.2271 67.8427 41.7161 67.6057 42.2884C67.3687 42.8606 67.3067 43.4902 67.4275 44.0977C67.5483 44.7051 67.8466 45.2631 68.2845 45.701C68.7225 46.139 69.2804 46.4372 69.8879 46.5581C70.4953 46.6789 71.125 46.6169 71.6972 46.3799C72.2694 46.1428 72.7585 45.7415 73.1026 45.2265C73.4467 44.7115 73.6303 44.1061 73.6303 43.4867C73.6303 42.6562 73.3004 41.8597 72.7131 41.2724C72.1259 40.6851 71.3293 40.3552 70.4988 40.3552Z" fill="black"/>
+</svg>
+ </div>
+ </div>
+<div class="container">
+  <h1>Steady Demo Tester</h1>
+  <div class="subtitle">
+    Take or upload a photo of your food. We’ll gently suggest a lunch idea and portion for someone living with type 2 diabetes.
+  </div>
+</div>
+<div class="upload-area">
+  <div><strong>1.</strong> Choose or take a food photo</div>
+  <input type="file" id="file-input" accept="image/*" />
+  <button id="webcam-btn" type="button">📷 Use Webcam Instead</button>  <!-- ADD THIS LINE -->
+  <img id="preview" alt="preview" />
+  <div id="status"></div>
+</div>
+
+    <div id="prediction-pill" class="pill" style="display:none;"></div>
+
+    <div id="recipe-card">
+      <!-- Recipe content will be injected here -->
+    </div>
+
+    <div class="hint">
+      Please note: This is our project's concept demo, not medical advice. Please always follow guidance from your doctor or dietitian.
+    </div>
+  </div>
+
+  <script>
+    // --------------- 1. CONFIG: put your Teachable Machine URL here ---------------
+    // Example from Teachable Machine export panel:
+    // const TM_URL = "https://teachablemachine.withgoogle.com/models/XXXXXXXXX/";
+    const TM_URL = "https://teachablemachine.withgoogle.com/models/z-wvrzvNQ/"; // TODO: REPLACE WITH YOUR MODEL URL
+
+    // --------------- 2. STEADYPLATE RECIPE + PORTION TABLE (FAKE BUT PLAUSIBLE) ---------------
+    // Classes: Chicken, Blood orange/red apple, Eggs, Rice, Vegetables, Banana, Olive oil, Chocolate
+    const recipes = {
+      "Chicken": {
+        name: "Grilled chicken & veggie lunch",
+        ingredients: [
+          "Palm-sized piece of grilled chicken",
+          "½ plate non‑starchy vegetables",
+          "¼ plate rice or other carb"
+        ],
+        portion:
+          "1 palm of chicken, ½ plate vegetables, ¼ plate rice or other whole‑grain carb.",
+        kcal: 380,
+        carbs_g: 30,
+        protein_g: 30,
+        fat_g: 12,
+        tone:
+          "Good protein base. Keep the carb portion small and fill up your plate with vegetables."
+      },
+      "Blood orange and red apple": {
+        name: "Fruit side for lunch",
+        ingredients: [
+          "1 small apple or orange",
+          "Main meal with protein and vegetables"
+        ],
+        portion:
+          "1 small piece of fruit (apple or orange) on the side of a balanced meal.",
+        kcal: 80,
+        carbs_g: 20,
+        protein_g: 1,
+        fat_g: 0,
+        tone:
+          "Nice as a sweet side. Try to keep it to one portion and pair it with protein to slow sugar spikes."
+      },
+      "Eggs": {
+        name: "Egg & veggie scramble",
+        ingredients: [
+          "2 eggs",
+          "1 cup mixed vegetables",
+          "1 teaspoon olive oil"
+        ],
+        portion:
+          "2 eggs, 1 cup vegetables, 1 teaspoon olive oil, with a small slice of bread or ¼ plate carb if needed.",
+        kcal: 300,
+        carbs_g: 10,
+        protein_g: 20,
+        fat_g: 20,
+        tone:
+          "Eggs are a strong protein base. Pair them with plenty of vegetables and just a small amount of carbs."
+      },
+      "Rice": {
+        name: "Small bowl of rice & vegetables",
+        ingredients: [
+          "½ cup cooked rice",
+          "½ plate vegetables",
+          "Palm-sized protein (chicken/egg/beans)"
+        ],
+        portion:
+          "Limit rice to about ½ cup cooked. Balance it with vegetables and some protein.",
+        kcal: 340,
+        carbs_g: 55,
+        protein_g: 10,
+        fat_g: 4,
+        tone:
+          "Rice is high in carbs. Keeping the portion small and adding protein and veggies helps steady your blood sugar."
+      },
+      "Vegetables": {
+        name: "Veggie‑heavy plate",
+        ingredients: [
+          "½–1 plate mixed vegetables",
+          "Palm-sized protein",
+          "Small carb side"
+        ],
+        portion:
+          "Let vegetables fill at least half your plate. Add a palm of protein and a small scoop of carbs.",
+        kcal: 180,
+        carbs_g: 20,
+        protein_g: 7,
+        fat_g: 5,
+        tone:
+          "Vegetables are your friend here. Loading them up helps you stay full with fewer blood sugar spikes."
+      },
+      "Banana": {
+        name: "Banana as a controlled snack",
+        ingredients: [
+          "½–1 small banana",
+          "Protein or yoghurt on the side if possible"
+        ],
+        portion:
+          "½ banana if your blood sugar runs high, up to 1 small banana if more active.",
+        kcal: 90,
+        carbs_g: 23,
+        protein_g: 1,
+        fat_g: 0,
+        tone:
+          "Bananas are sweet and carb‑rich. Smaller portions and pairing with protein can make it gentler on blood sugar."
+      },
+      "Olive oil": {
+        name: "Olive oil as a healthy fat",
+        ingredients: [
+          "Olive oil used with vegetables or protein"
+        ],
+        portion:
+          "About 1–2 teaspoons with your meal is usually enough.",
+        kcal: 80,
+        carbs_g: 0,
+        protein_g: 0,
+        fat_g: 9,
+        tone:
+          "Olive oil is a healthy fat. A little helps with satisfaction, but large amounts add calories quickly."
+      },
+      "Chocolate": {
+        name: "Chocolate treat with boundaries",
+        ingredients: [
+          "Small square(s) of chocolate",
+          "Main meal or snack with protein"
+        ],
+        portion:
+          "1–2 small squares after a meal, not on an empty stomach.",
+        kcal: 100,
+        carbs_g: 10,
+        protein_g: 1,
+        fat_g: 7,
+        tone:
+          "Chocolate is okay in small amounts. Enjoy it slowly after a balanced meal instead of as a big standalone snack."
+      }
+    };
+
+    // --------------- 3. LOAD MODEL ---------------
+    let model, maxPredictions;
+
+    async function loadModel() {
+      const modelURL = TM_URL + "model.json";
+      const metadataURL = TM_URL + "metadata.json";
+      document.getElementById("status").textContent = "Loading model…";
+      try {
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+        document.getElementById("status").textContent = "Model loaded. Now add a photo.";
+      } catch (err) {
+        console.error(err);
+        document.getElementById("status").textContent =
+          "Could not load model. Check your TM_URL.";
+      }
+    }
+
+    // call on page load
+    window.addEventListener("load", loadModel);
+
+    // --------------- 4. HANDLE IMAGE UPLOAD & PREDICT ---------------
+    const fileInput = document.getElementById("file-input");
+    const previewImg = document.getElementById("preview");
+    const statusEl = document.getElementById("status");
+    const pillEl = document.getElementById("prediction-pill");
+    const recipeCard = document.getElementById("recipe-card");
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        previewImg.src = event.target.result;
+        previewImg.style.display = "block";
+        statusEl.textContent = "Analyzing photo…";
+        // Wait for image to be ready then predict
+        previewImg.onload = () => {
+          runPrediction(previewImg);
+        };
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function runPrediction(imageElement) {
+      if (!model) {
+        statusEl.textContent = "Model not ready yet.";
+        return;
+      }
+      try {
+        const predictions = await model.predict(imageElement);
+        // sort descending by probability
+        predictions.sort((a, b) => b.probability - a.probability);
+        const top = predictions[0];
+        const label = top.className; // e.g. "Chicken"
+        const prob = top.probability;
+
+        pillEl.style.display = "inline-block";
+        pillEl.textContent = `${label} · ${(prob * 100).toFixed(0)}% sure`;
+
+        const recipe = recipes[label];
+        if (!recipe) {
+          recipeCard.innerHTML = `
+            <p>We think this looks like <strong>${label}</strong>, but we don’t have a lunch suggestion for it yet.</p>
+          `;
+        } else {
+          recipeCard.innerHTML = `
+            <h2>${recipe.name}</h2>
+            <p><strong>Main ingredient detected:</strong> ${label} (${(prob * 100).toFixed(0)}% confidence)</p>
+            <p><strong>Use these for lunch:</strong></p>
+            <ul>
+              ${recipe.ingredients.map(i => `<li>${i}</li>`).join("")}
+            </ul>
+            <p><strong>Suggested portion (for type 2 diabetes context):</strong> ${recipe.portion}</p>
+            <p class="macros">
+              Approx. lunch macros: ${recipe.kcal} kcal · ${recipe.carbs_g} g carbs ·
+              ${recipe.protein_g} g protein · ${recipe.fat_g} g fat
+            </p>
+            <p>${recipe.tone}</p>
+          `;
+        }
+        statusEl.textContent = "Photo analyzed. You can try another one if you like.";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Prediction error. Try another image or reload the page.";
+      }
+    }
+
+    // --------------- 5. WEBCAM FUNCTIONALITY ---------------
+let webcam = null;
+let isWebcamActive = false;
+const webcamContainer = document.createElement('div');
+webcamContainer.id = 'webcam-container';
+document.querySelector('.upload-area').appendChild(webcamContainer);
+
+const webcamBtn = document.getElementById('webcam-btn');
+
+webcamBtn.addEventListener('click', async () => {
+  if (isWebcamActive) {
+    // Stop webcam
+    if (webcam) {
+      webcam.stop();
+      webcam = null;
+    }
+    webcamContainer.style.display = 'none';
+    webcamBtn.textContent = '📷 Use Webcam Instead';
+    isWebcamActive = false;
+    statusEl.textContent = 'Webcam stopped. Use photo or start webcam again.';
+    return;
+  }
+
+  // Start webcam
+  try {
+    if (!model) {
+      statusEl.textContent = 'Model still loading…';
+      return;
+    }
+    webcamBtn.disabled = true;
+    statusEl.textContent = 'Starting camera…';
+
+    // Create webcam (224x224 matches Teachable Machine default size)
+    webcam = new tmImage.Webcam(224, 224, true); // flip=true to match training
+    await webcam.setup();
+
+    webcamContainer.appendChild(webcam.canvas);
+    webcamContainer.style.display = 'block';
+    previewImg.style.display = 'none';
+    webcamBtn.textContent = '🛑 Stop Webcam';
+    webcamBtn.disabled = false;
+    isWebcamActive = true;
+
+    await webcam.play();
+    statusEl.textContent = 'Hold your food in front of the camera!';
+
+    // Continuous prediction loop
+    const loop = async () => {
+      if (isWebcamActive && webcam) {
+        webcam.update();
+        await runPrediction(webcam.canvas);
+        requestAnimationFrame(loop);
+      }
+    };
+    loop();
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = 'Camera error. Try photo upload instead.';
+    webcamBtn.disabled = false;
+  }
+});
+
+  </script>
+</body>
+</html>
